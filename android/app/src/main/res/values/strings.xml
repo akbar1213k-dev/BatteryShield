@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sistem Baterai</string>
+
+    <string name="a11y_service_label">Deteksi aplikasi yang sedang dibuka</string>
+    <string name="a11y_service_description">Layanan ini mendeteksi aplikasi yang sedang Anda buka. Informasi hanya diproses di perangkat Anda untuk membatasi aplikasi saat baterai rendah.</string>
+
+    <string name="notif_channel_warden">Pemantau baterai</string>
+    <string name="notif_warden_title">Sistem Baterai aktif</string>
+    <string name="notif_warden_text">Pemantauan ambang baterai berjalan.</string>
+</resources>
