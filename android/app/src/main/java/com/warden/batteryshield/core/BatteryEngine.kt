@@ -25,8 +25,8 @@ object BatteryEngine {
     /** Level shown to the UI / decisions; simulated value wins while active. */
     fun displayedLevel(): Int = simulationLevel ?: currentLevel
 
-    /** False only when we are reading the real battery and it is charging. */
-    fun effectivelyCharging(): Boolean = simulationLevel == null && charging
+    /** Charging is always reported, including while a simulation is active. */
+    fun effectivelyCharging(): Boolean = charging
 
     fun update(level: Int, isCharging: Boolean) {
         val prevLow = isLow()
@@ -40,8 +40,9 @@ object BatteryEngine {
 
     /**
      * Toggle simulation: while active the effective level equals the given
-     * [level] (ignoring the real battery and the charger), which is enough to
-     * trigger the block when `level <= threshold`.
+     * [level] (ignoring the real battery level). Connecting the charger still
+     * releases the lock, so a simulated low level only triggers the block
+     * while unplugged.
      */
     fun setSimulation(level: Int?) {
         val prevLow = isLow()
@@ -53,11 +54,14 @@ object BatteryEngine {
     }
 
     fun isLow(thresholdPct: Int): Boolean {
+        // Connecting the charger always releases the lock immediately, even
+        // when the real level (or a simulated level) is still below threshold.
+        if (charging) return false
         val sim = simulationLevel
         return if (sim != null) {
             sim <= thresholdPct.coerceIn(1, 100)
         } else {
-            !charging && displayedLevel() <= thresholdPct.coerceIn(1, 100)
+            displayedLevel() <= thresholdPct.coerceIn(1, 100)
         }
     }
 

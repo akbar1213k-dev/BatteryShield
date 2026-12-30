@@ -176,6 +176,7 @@ class WardenService : Service(), WardenController.Host {
         val nowAt = SystemClock.elapsedRealtime()
         val pkg = lastForegroundPackage()
         WardenController.onForeground(pkg)
+        WardenController.reevaluate()
         lastTickAt = nowAt
         scheduleTick()
     }
@@ -271,13 +272,14 @@ class WardenService : Service(), WardenController.Host {
 
     private fun launchBlockingFallback() {
         val now = System.currentTimeMillis()
-        if (BlockingActivity.current != null || now - lastFallbackAt < 3000) return
+        if (now - lastFallbackAt < 1500) return
         lastFallbackAt = now
         val intent = Intent(this, BlockingActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
             )
         }
         runCatching { startActivity(intent) }.onFailure {

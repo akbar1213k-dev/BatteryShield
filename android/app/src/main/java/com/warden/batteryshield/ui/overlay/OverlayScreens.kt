@@ -114,6 +114,7 @@ fun BlockOverlayContent(info: State<WardenController.BlockInfo?>) {
                         putExtra(UnlockActivity.EXTRA_PACKAGE, current.packageName)
                     }
                     runCatching { context.startActivity(intent) }
+                        .onFailure { WardenController.setPrompting(false) }
                 }) {
                     Text("Buka sementara (PIN)")
                 }
@@ -128,7 +129,7 @@ private fun batteryStatusLine(): String {
     val charging = WardenController.batteryCharging
     val real = if (sim) " (sebenarnya ${WardenController.realBatteryLevel}%)" else ""
     return if (sim) {
-        "Simulasi: level efektif $level%$real. Charging diabaikan selama uji."
+        "Simulasi: level efektif $level%$real. Charging membuka kunci."
     } else {
         "Level kini $level%${if (charging) " · charging" else ""}."
     }

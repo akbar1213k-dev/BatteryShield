@@ -7,13 +7,13 @@ plugins {
 
 android {
     namespace = "com.warden.batteryshield"
-    compileSdk = 35
-    buildToolsVersion = "35.0.0"
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "com.warden.batteryshield"
-        minSdk = 29
-        targetSdk = 35
+        minSdk = 26
+        targetSdk = 36
         versionCode = 4
         versionName = "0.4.0"
     }

@@ -1,6 +1,7 @@
 package com.warden.batteryshield.core
 
 import android.content.Context
+import android.os.SystemClock
 import com.warden.batteryshield.data.AppCatalog
 import com.warden.batteryshield.data.BlockedApp
 import com.warden.batteryshield.data.SettingsRepository
@@ -38,27 +39,47 @@ object WardenController {
         get() = BatteryEngine.simulationLevel != null
 
     val isBatteryTriggerActive: Boolean
-        get() = settings.batteryTriggerEnabled && BatteryEngine.isLow(settings.batteryThresholdPct)
+        get() = isTriggerActive()
 
     @Volatile private var host: Host? = null
     @Volatile var settings: WardenSettings = WardenSettings()
         private set
 
     private var repository: SettingsRepository? = null
+    private var ownPackage: String? = null
     private val criticalPackages = mutableSetOf<String>()
     private val appCache = HashMap<String, BlockedApp?>()
     private var foregroundPkg: String? = null
     @Volatile private var bypassPkg: String? = null
+    private var bypassGraceUntil = 0L
     @Volatile private var prompting = false
     @Volatile var hostIssue: String? = null
+
+    /**
+     * Device-wide lock. Latched as soon as a blocked app is opened while the
+     * battery shield is active. Once latched it stays active over every app
+     * (including launcher and Settings) until the charger is connected, the
+     * battery rises above the threshold, or a PIN bypass is granted.
+     */
+    private var locked = false
+    private var lockTargetPkg: String? = null
+
+    val isLocked: Boolean
+        get() = locked
+
+    val bypassedPackage: String?
+        get() = bypassPkg
+
+    val isPrompting: Boolean
+        get() = prompting
 
     @Synchronized
     fun init(context: Context, repo: SettingsRepository) {
         if (repository != null) return
         repository = repo
+        ownPackage = context.packageName
         criticalPackages.clear()
         criticalPackages.addAll(AppCatalog.CRITICAL_PACKAGES)
-        criticalPackages.add(context.packageName)
         AppCatalog.currentLauncher(context)?.let { criticalPackages.add(it) }
         refresh()
     }
@@ -66,9 +87,13 @@ object WardenController {
     @Synchronized
     fun onBatteryStateChanged() {
         refresh()
-        if (bypassPkg != null && !isBatteryTriggerActive) bypassPkg = null
-        val pkg = foregroundPkg ?: return
-        applyDecision(decisionFor(pkg, cachedApp(pkg)))
+        if (!isTriggerActive()) {
+            // Charger connected or battery recovered: release everything.
+            clearLockState()
+            applyDecision(DecisionKind.NONE)
+            return
+        }
+        foregroundPkg?.let { evaluateAndApply(it) }
     }
 
     @Synchronized
@@ -93,16 +118,42 @@ object WardenController {
     @Synchronized
     fun onForeground(pkg: String?) {
         if (pkg.isNullOrBlank()) return
+        // Events coming from our own UI (blocker, PIN prompt) must never
+        // change the foreground app or release the lock.
+        if (ownPackage != null && pkg == ownPackage) return
         refresh()
-        if (bypassPkg != null && pkg != bypassPkg) bypassPkg = null
+        if (bypassPkg != null && pkg != bypassPkg) {
+            // Ignore the brief launcher window while the bypassed app is
+            // being brought back to the foreground after the PIN prompt.
+            if (SystemClock.uptimeMillis() < bypassGraceUntil) return
+            bypassPkg = null
+        }
         foregroundPkg = pkg
-        applyDecision(decisionFor(pkg, cachedApp(pkg)))
+        evaluateAndApply(pkg)
     }
 
-    /** Allow [pkg] through the battery block until the user leaves that app. */
+    /**
+     * Called periodically by the watchdog so the overlay is re-asserted even
+     * if a window was removed by the system, and so settings changes apply.
+     */
+    @Synchronized
+    fun reevaluate() {
+        refresh()
+        if (!isTriggerActive()) {
+            if (locked || bypassPkg != null) {
+                clearLockState()
+                applyDecision(DecisionKind.NONE)
+            }
+            return
+        }
+        foregroundPkg?.let { evaluateAndApply(it) }
+    }
+
+    /** Allow [pkg] through the battery lock until the user leaves that app. */
     @Synchronized
     fun grantBypass(pkg: String) {
         bypassPkg = pkg
+        bypassGraceUntil = SystemClock.uptimeMillis() + 2000L
         foregroundPkg = pkg
         applyDecision(decisionFor(pkg, cachedApp(pkg)))
     }
@@ -110,17 +161,14 @@ object WardenController {
     @Synchronized
     fun cancelBypass() {
         bypassPkg = null
+        foregroundPkg?.let { evaluateAndApply(it) }
     }
-
-    val bypassedPackage: String?
-        get() = bypassPkg
 
     /** While a bypass PIN/biometric prompt is on screen, suppress the overlay. */
     @Synchronized
     fun setPrompting(active: Boolean) {
         prompting = active
-        val pkg = foregroundPkg
-        if (pkg != null) applyDecision(decisionFor(pkg, cachedApp(pkg)))
+        foregroundPkg?.let { applyDecision(decisionFor(it, cachedApp(it))) }
     }
 
     @Synchronized
@@ -139,7 +187,7 @@ object WardenController {
     @Synchronized
     fun getBlockInfo(): BlockInfo {
         val cfg = settings
-        val pkg = foregroundPkg ?: ""
+        val pkg = if (locked) (lockTargetPkg ?: foregroundPkg ?: "") else (foregroundPkg ?: "")
         val app = cachedApp(pkg)
         return BlockInfo(
             packageName = pkg,
@@ -157,6 +205,38 @@ object WardenController {
         return decisionFor(pkg, cachedApp(pkg)) == DecisionKind.BLOCK
     }
 
+    /**
+     * True while the device is locked and the accessibility service should
+     * swallow Home / Recents / Back keys so the user cannot leave the blocker.
+     */
+    @Synchronized
+    fun shouldConsumeKeys(): Boolean = locked && isTriggerActive()
+
+    private fun isTriggerActive(): Boolean =
+        settings.batteryTriggerEnabled && BatteryEngine.isLow(settings.batteryThresholdPct)
+
+    private fun clearLockState() {
+        locked = false
+        lockTargetPkg = null
+        bypassPkg = null
+        bypassGraceUntil = 0L
+    }
+
+    private fun evaluateAndApply(pkg: String) {
+        if (!isTriggerActive()) {
+            clearLockState()
+            applyDecision(DecisionKind.NONE)
+            return
+        }
+        val app = cachedApp(pkg)
+        val decision = decisionFor(pkg, app)
+        if (decision == DecisionKind.BLOCK && !locked) {
+            locked = true
+            lockTargetPkg = pkg
+        }
+        applyDecision(decision)
+    }
+
     private fun cachedApp(pkg: String): BlockedApp? = appCache.getOrPut(pkg) {
         settings.apps.firstOrNull { it.packageName == pkg }
     }
@@ -165,11 +245,12 @@ object WardenController {
 
     @Synchronized
     private fun decisionFor(pkg: String, app: BlockedApp?): DecisionKind {
-        if (pkg in criticalPackages) return DecisionKind.NONE
+        if (!isTriggerActive()) return DecisionKind.NONE
         if (pkg == bypassPkg) return DecisionKind.NONE
-        if (!(settings.batteryTriggerEnabled && BatteryEngine.isLow(settings.batteryThresholdPct))) {
-            return DecisionKind.NONE
-        }
+        // Once locked, the whole device is blocked regardless of which app
+        // (launcher, Settings, SystemUI, etc.) is in the foreground.
+        if (locked) return DecisionKind.BLOCK
+        if (pkg in criticalPackages) return DecisionKind.NONE
         if (app?.isBlocked != true) return DecisionKind.NONE
         return DecisionKind.BLOCK
     }
@@ -197,7 +278,8 @@ object WardenController {
                 TraceLine("Simulasi", if (isSimulating) "AKTIF" else "OFF"),
                 TraceLine("BatteryShield", if (settings.batteryTriggerEnabled) "ON" else "OFF"),
                 TraceLine("Ambang", "${settings.batteryThresholdPct}%"),
-                TraceLine("Perisai aktif", if (isBatteryTriggerActive) "Ya" else "Tidak"),
+                TraceLine("Perisai aktif", if (isTriggerActive()) "Ya" else "Tidak"),
+                TraceLine("Terkunci", if (locked) "Ya" else "Tidak"),
             )
         } else {
             val app = cachedApp(pkg)
@@ -209,6 +291,7 @@ object WardenController {
                 TraceLine("Simulasi", if (isSimulating) "AKTIF" else "OFF"),
                 TraceLine("Ambang", "${settings.batteryThresholdPct}%"),
                 TraceLine("Keputusan", decisionFor(pkg, app).name),
+                TraceLine("Terkunci", if (locked) "Ya (${lockTargetPkg ?: "-"})" else "Tidak"),
             ) + (hostIssue?.let { listOf(TraceLine("Overlay error", it)) } ?: emptyList())
         }
     }

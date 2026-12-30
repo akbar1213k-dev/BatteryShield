@@ -153,7 +153,11 @@ fun DashboardScreen(settings: WardenSettings, repo: SettingsRepository) {
                     Text(
                         text = if (settings.batteryTriggerEnabled) {
                             if (live.value.simulating) {
-                                "AKTIF — simulasi sedang memaksa level di bawah ambang, app diblokir sekarang (walau charging)."
+                                if (live.value.charging) {
+                                    "Simulasi aktif, tetapi charger terpasang — kunci dibuka otomatis."
+                                } else {
+                                    "AKTIF — simulasi sedang memaksa level di bawah ambang, app diblokir sekarang."
+                                }
                             } else if (live.value.charging) {
                                 "Aktif — sedang charging, blokir otomatis dijeda sementara."
                             } else if (live.value.level <= settings.batteryThresholdPct) {
@@ -193,7 +197,7 @@ fun DashboardScreen(settings: WardenSettings, repo: SettingsRepository) {
                             )
                             Text(
                                 if (live.value.simulating) {
-                                    "Level efektif dipaksa ${settings.batteryThresholdPct}% (mengabaikan charging) — blokir berjalan sekarang."
+                                    "Level efektif dipaksa ${settings.batteryThresholdPct}% — blokir berjalan saat tidak charging."
                                 } else {
                                     "Tekan untuk mensimulasikan baterai menyentuh ambang ${settings.batteryThresholdPct}%. Blokir akan aktif walau daya masih penuh."
                                 },
