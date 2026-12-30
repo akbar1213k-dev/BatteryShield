@@ -47,14 +47,114 @@ const val PIN_LENGTH = 4
 @Composable
 fun LockGate(
     pinSet: Boolean,
+    loaded: Boolean,
     biometricEnabled: Boolean,
     repo: SettingsRepository,
     content: @Composable () -> Unit,
 ) {
-    if (pinSet && !LockManager.unlocked) {
-        LockScreen(repo = repo, biometricEnabled = biometricEnabled)
-    } else {
-        content()
+    when {
+        !loaded -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+            )
+        }
+        !pinSet -> FirstRunPinScreen(repo = repo)
+        !LockManager.unlocked -> LockScreen(repo = repo, biometricEnabled = biometricEnabled)
+        else -> content()
+    }
+}
+
+/**
+ * Mandatory first-run PIN creation. The user must set their own 4-digit PIN
+ * before the app can be used for the first time.
+ */
+@Composable
+fun FirstRunPinScreen(repo: SettingsRepository) {
+    val scope = rememberCoroutineScope()
+    var first by remember { mutableStateOf<String?>(null) }
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun submit(value: String) {
+        val saved = first
+        if (saved == null) {
+            first = value
+            pin = ""
+            error = null
+            return
+        }
+        if (saved == value) {
+            busy = true
+            scope.launch {
+                repo.setPin(value).join()
+                LockManager.unlock()
+            }
+        } else {
+            error = "PIN tidak sama. Ulangi dari awal."
+            first = null
+            pin = ""
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("🔐", fontSize = 40.sp)
+            Spacer(Modifier.height(12.dp))
+            Text("Buat PIN", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                error ?: if (first == null) "Masukkan 4 angka PIN baru" else "Ulangi PIN yang sama",
+                color = if (error != null) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(24.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                repeat(PIN_LENGTH) { index ->
+                    Surface(
+                        shape = CircleShape,
+                        color = if (index < pin.length) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    ) {}
+                }
+            }
+
+            Spacer(Modifier.height(32.dp))
+            PinKeypad(
+                onDigit = { digit ->
+                    if (!busy && pin.length < PIN_LENGTH) {
+                        error = null
+                        val next = pin + digit
+                        pin = next
+                        if (next.length == PIN_LENGTH) submit(next)
+                    }
+                },
+                onBackspace = { if (!busy) pin = pin.dropLast(1) }
+            )
+            Spacer(Modifier.height(20.dp))
+            Text(
+                "PIN wajib dimasukkan setiap kali membuka aplikasi.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 

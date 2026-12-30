@@ -12,4 +12,6 @@ data class WardenSettings(
     val batteryThresholdPct: Int = 15,
     val pinSet: Boolean = false,
     val biometricEnabled: Boolean = false,
+    val launcherVisible: Boolean = true,
+    val loaded: Boolean = false,
 )

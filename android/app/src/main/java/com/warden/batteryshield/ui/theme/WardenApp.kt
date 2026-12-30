@@ -42,6 +42,7 @@ fun WardenApp() {
     WardenTheme {
         LockGate(
             pinSet = settings.pinSet,
+            loaded = settings.loaded,
             biometricEnabled = settings.biometricEnabled,
             repo = app.repository,
         ) {

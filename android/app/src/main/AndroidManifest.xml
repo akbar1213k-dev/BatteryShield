@@ -60,6 +60,23 @@
             android:exported="false" />
 
         <!--
+            Visible launcher entry. Enabled by default after install; can be
+            toggled from Settings. When disabled the app has no launcher icon
+            and is opened with the dial code / notification instead.
+        -->
+        <activity-alias
+            android:name=".LauncherEntry"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!--
             Kept (enabled, no launcher filter) purely so leftover home-screen
             shortcuts pointing at this component still resolve and get sent to
             the disquised Settings screen instead of Android's App Info page.

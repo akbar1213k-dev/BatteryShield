@@ -11,6 +11,10 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 object CrashLog {
     const val FILE_NAME = "crash.txt"
@@ -25,8 +29,14 @@ object CrashLog {
 
 class WardenApplication : Application() {
 
+    companion object {
+        const val LAUNCHER_ENTRY = "com.warden.batteryshield.LauncherEntry"
+    }
+
     lateinit var repository: SettingsRepository
         private set
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
@@ -34,6 +44,25 @@ class WardenApplication : Application() {
         ensureDecoyAliasEnabled()
         repository = SettingsRepository(this)
         WardenController.init(this, repository)
+        // Apply the saved launcher visibility (visible by default on fresh install).
+        appScope.launch {
+            runCatching {
+                val visible = repository.loadSnapshot().launcherVisible
+                setLauncherVisible(visible)
+            }
+        }
+    }
+
+    /** Show or hide the launcher icon by enabling/disabling [LauncherEntry]. */
+    fun setLauncherVisible(visible: Boolean) {
+        runCatching {
+            packageManager.setComponentEnabledSetting(
+                ComponentName(this, LAUNCHER_ENTRY),
+                if (visible) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        }
     }
 
     /**

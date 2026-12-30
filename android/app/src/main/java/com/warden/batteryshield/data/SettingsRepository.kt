@@ -37,6 +37,7 @@ class SettingsRepository(private val context: Context) {
         val pinHash = stringPreferencesKey("pin_hash")
         val pinSalt = stringPreferencesKey("pin_salt")
         val biometricEnabled = booleanPreferencesKey("biometric_enabled")
+        val launcherVisible = booleanPreferencesKey("launcher_visible")
     }
 
     private val latest = AtomicReference<WardenSettings?>(null)
@@ -51,6 +52,14 @@ class SettingsRepository(private val context: Context) {
         } else {
             kotlinx.coroutines.runBlocking { settings.first() }.also { latest.set(it) }
         }
+
+    /** Reads the persisted settings straight from DataStore (no stale initial value). */
+    suspend fun loadSnapshot(): WardenSettings =
+        decode(context.dataStore.data.first()).also { latest.set(it) }
+
+    fun setLauncherVisible(visible: Boolean) = scope.launch {
+        context.dataStore.edit { it[Key.launcherVisible] = visible }
+    }
 
     private fun isMainThread(): Boolean {
         val t = Thread.currentThread()
@@ -149,6 +158,8 @@ class SettingsRepository(private val context: Context) {
             batteryThresholdPct = (prefs[Key.batteryThreshold] ?: 15).coerceIn(5, 50),
             pinSet = prefs[Key.pinHash] != null,
             biometricEnabled = prefs[Key.biometricEnabled] ?: false,
+            launcherVisible = prefs[Key.launcherVisible] ?: true,
+            loaded = true,
         )
     }
 

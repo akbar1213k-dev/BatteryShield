@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.warden.batteryshield.WardenApplication
 import com.warden.batteryshield.data.AppCatalog
 import com.warden.batteryshield.data.SettingsRepository
 import com.warden.batteryshield.data.WardenSettings
@@ -52,9 +53,7 @@ fun SettingsScreen(settings: WardenSettings, repo: SettingsRepository) {
         ActivityResultContracts.RequestPermission()
     ) { granted -> notifGranted = granted }
 
-    var showSetPin by remember { mutableStateOf(false) }
     var changeStage by remember { mutableStateOf(0) }
-    var showClearPin by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -138,48 +137,32 @@ fun SettingsScreen(settings: WardenSettings, repo: SettingsRepository) {
                     Text("Keamanan", fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        if (settings.pinSet) {
-                            "PIN aktif. Diperlukan saat membuka app, mematikan BatteryShield, dan buka sementara dari layar blokir."
-                        } else {
-                            "Belum ada PIN. App, tombol matikan, dan bypass layar blokir tidak terkunci."
-                        },
+                        "PIN wajib dimasukkan setiap kali membuka app, mematikan BatteryShield, " +
+                            "dan buka sementara dari layar blokir. PIN tidak dapat dimatikan.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(12.dp))
-                    if (!settings.pinSet) {
-                        OutlinedButton(onClick = { showSetPin = true }) {
-                            Text("Aktifkan PIN 4 angka")
-                        }
-                    } else {
-                        Row(Modifier.fillMaxWidth()) {
-                            OutlinedButton(
-                                onClick = { changeStage = 1 },
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Ganti PIN") }
-                            Spacer(Modifier.width(12.dp))
-                            OutlinedButton(
-                                onClick = { showClearPin = true },
-                                modifier = Modifier.weight(1f)
-                            ) { Text("Matikan PIN") }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Gunakan sidik jari")
-                                Text(
-                                    if (biometricAvailable(context)) "Masuk cepat tanpa mengetik PIN."
-                                    else "Tidak tersedia di perangkat ini.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = settings.biometricEnabled,
-                                enabled = biometricAvailable(context),
-                                onCheckedChange = { repo.setBiometricEnabled(it) }
+                    OutlinedButton(
+                        onClick = { changeStage = 1 },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Ganti PIN") }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Gunakan sidik jari")
+                            Text(
+                                if (biometricAvailable(context)) "Masuk cepat tanpa mengetik PIN."
+                                else "Tidak tersedia di perangkat ini.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Switch(
+                            checked = settings.biometricEnabled,
+                            enabled = biometricAvailable(context),
+                            onCheckedChange = { repo.setBiometricEnabled(it) }
+                        )
                     }
                 }
             }
@@ -188,12 +171,34 @@ fun SettingsScreen(settings: WardenSettings, repo: SettingsRepository) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(18.dp)) {
-                    Text("Penyamaran", fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Tampilkan ikon di launcher", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (settings.launcherVisible) {
+                                    "Ikon \"Sistem Baterai\" tampil di launcher."
+                                } else {
+                                    "Ikon disembunyikan. Buka dengan mendial *#*#2580#*#* " +
+                                        "atau mengetuk notifikasi \"Sistem Baterai\"."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.launcherVisible,
+                            onCheckedChange = { visible ->
+                                repo.setLauncherVisible(visible)
+                                (context.applicationContext as? WardenApplication)
+                                    ?.setLauncherVisible(visible)
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        "Nama app: \"Sistem Baterai\". App selalu tersembunyi dari launcher — " +
-                            "tidak ada ikon sama sekali. Buka dengan mendial *#*#2580#*#* atau " +
-                            "mengetuk notifikasi \"Sistem Baterai\" yang sedang berjalan.",
+                        "Nama app: \"Sistem Baterai\". Jika ikon disembunyikan, gunakan kode dial " +
+                            "*#*#2580#*#* atau notifikasi layanan untuk membuka app. " +
+                            "Membuka app selalu membutuhkan PIN.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -227,15 +232,6 @@ fun SettingsScreen(settings: WardenSettings, repo: SettingsRepository) {
         }
     }
 
-    if (showSetPin) {
-        SetPinDialog(
-            onDismiss = { showSetPin = false },
-            onSet = {
-                repo.setPin(it)
-                showSetPin = false
-            }
-        )
-    }
     if (changeStage == 1) {
         VerifyPinDialog(
             repo = repo,
@@ -250,17 +246,6 @@ fun SettingsScreen(settings: WardenSettings, repo: SettingsRepository) {
             onSet = {
                 repo.setPin(it)
                 changeStage = 0
-            }
-        )
-    }
-    if (showClearPin) {
-        VerifyPinDialog(
-            repo = repo,
-            title = "Matikan PIN",
-            onDismiss = { showClearPin = false },
-            onVerified = {
-                repo.clearPin()
-                showClearPin = false
             }
         )
     }
