@@ -74,13 +74,6 @@ fun SettingsScreen(settings: WardenSettings, repo: SettingsRepository) {
 
         item {
             PermissionRow(
-                title = "Statistik penggunaan",
-                desc = "Deteksi app yang sedang dibuka (watchdog).",
-                ok = PermissionUtils.hasUsageStats(context),
-                actionLabel = if (PermissionUtils.hasUsageStats(context)) "Aktif" else "Izinkan",
-                onAction = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-            )
-            PermissionRow(
                 title = "Tampilkan di atas app lain",
                 desc = "Layar blokir.",
                 ok = PermissionUtils.canDrawOverlays(context),
@@ -104,7 +97,7 @@ fun SettingsScreen(settings: WardenSettings, repo: SettingsRepository) {
             )
             PermissionRow(
                 title = "Notifikasi",
-                desc = "Status layanan berjalan. (Android 13+)",
+                desc = "Opsional — status layanan berjalan. (Android 13+)",
                 ok = notifGranted,
                 actionLabel = if (notifGranted) "Aktif" else "Izinkan",
                 onAction = {
@@ -117,16 +110,11 @@ fun SettingsScreen(settings: WardenSettings, repo: SettingsRepository) {
             )
             PermissionRow(
                 title = "Hemat baterai",
-                desc = "Cegah layanan dimatikan sistem.",
+                desc = "Disarankan — cegah layanan dimatikan sistem.",
                 ok = isIgnoringBattery(context),
-                actionLabel = if (isIgnoringBattery(context)) "Aktif" else "Izinkan",
+                actionLabel = if (isIgnoringBattery(context)) "Aktif" else "Atur",
                 onAction = {
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                    )
+                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 }
             )
         }

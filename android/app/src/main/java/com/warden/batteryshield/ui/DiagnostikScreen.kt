@@ -85,7 +85,6 @@ fun DiagnostikScreen(settings: WardenSettings) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     DiagRow("Layanan pengawasan", s.serviceOk, "Berjalan", "Mati")
-                    DiagRow("Izin statistik penggunaan", PermissionUtils.hasUsageStats(context), "Aktif", "Belum")
                     DiagRow("Izin overlay", s.overlayOk, "Aktif", "Belum")
                     DiagRow("Layanan aksesibilitas", s.a11yOk, "Aktif", "Belum")
                     DiagRow("App dalam katalog", true, "${s.catalogCount} app", null)
